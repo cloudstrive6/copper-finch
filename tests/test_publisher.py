@@ -37,7 +37,98 @@ class Base(unittest.TestCase):
         self.assertEqual(w.live(), {p: numbers for p in PLATFORMS})
 
 
+class Comments(Base):
+    def go(self, w, slots=1, ticks=6):
+        for s in range(slots):
+            for i in range(ticks):
+                w.cmd(at=SLOTS[s] + i * 20 * MIN)
+        return [t for v in w.said.values() for who, t in v if who == "777001"]
+
+    def test_one_each_in_turn(self):
+        w = self.world(12)
+        w.talk = "on"
+        said = self.go(w, 3)
+        self.assertEqual([t.split()[1] for t in said], ["one", "two", "one"])
+        self.assertTrue(all(len(v) == 1 for v in w.said.values()))
+        self.one_each(w, [1, 2, 3])
+
+    def test_off_unless_on(self):
+        for talk in ("", "yes", "off"):
+            w = self.world(12)
+            w.talk = talk
+            self.assertEqual(self.go(w), [])
+
+    def test_old_reels_stay_as_they_are(self):
+        for hours, n in ((20, 1), (26, 0)):         # switched on this long after the reel went out
+            w = self.world(1)
+            w.bad["instagram"] = "login"            # keeps the item open for days
+            self.go(w)
+            w.talk = "on"
+            w.cmd(at=SLOTS[0] + dt.timedelta(hours=hours))
+            self.assertEqual(len(w.said), n, hours)
+
+    def test_no_wordings(self):
+        w = self.world(12)
+        w.talk, w.config["fb_comments"] = "on", []
+        self.assertEqual(self.go(w), [])
+
+    def test_not_under_a_hidden_reel(self):
+        w = self.world(12)
+        w.talk, w.fb_hidden = "on", True
+        self.assertEqual(self.go(w), [])
+
+    def test_lost_answer_is_never_sent_again(self):
+        w = self.world(12)
+        w.talk = "on"
+        w.bad["fb_comment"] = "lost"
+        self.assertEqual(len(self.go(w, ticks=8)), 1)
+        self.assertEqual(w.log.count("comment_found"), 1)
+        w = self.world(12)                          # the request is lost and nothing ever shows
+        w.talk = "on"
+        w.hook = lambda n, m, u: "die-before" if m == "POST" and u.endswith("/comments") else None
+        with self.assertRaises(Crash):
+            self.go(w)
+        w.hook = None
+        self.assertEqual(self.go(w, ticks=9), [])
+        self.assertEqual(sum("automatic comment" in t for t in w.sent), 1)
+
+    def test_refused_stops_and_posting_goes_on(self):
+        for how in ("read", "write"):
+            w = self.world(12)
+            w.talk = "on"
+            w.bad["fb_comment"] = how
+            self.assertEqual(self.go(w, 2, 10), [])
+            self.assertEqual(sum("automatic comment" in t and {"read": "cannot be read", "write": "refused"}[how] in t for t in w.sent), 2)
+            self.one_each(w, [1, 2])
+
+    def test_a_comment_that_is_there_already(self):
+        w = self.world(12)
+        w.talk = "on"
+        w.cmd(at=SLOTS[0])
+        k = next(iter(w.fb))
+        w.said[k] = [("777001", "Follow us https://www.facebook.com/pageword")]
+        self.assertEqual(len(self.go(w)), 1)
+        w = self.world(12)                          # somebody else's link, or the owner's own reply, is not ours
+        w.talk = "on"
+        w.cmd(at=SLOTS[0])
+        w.said[next(iter(w.fb))] = [("5", "look https://www.facebook.com/pageword"), ("777001", "Thank you!")]
+        self.assertEqual(len(self.go(w)), 2)
+
+
 class Slots(Base):
+    def test_only_on_chosen_days(self):
+        cfg = {**CONFIG, "slot_days": [4], "slot_hours": [20]}
+        t = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)
+        got = slots_between(cfg, t, t + dt.timedelta(days=28))
+        self.assertEqual([s.astimezone(ZoneInfo(TZ)).weekday() for s in got], [4] * 4)
+        w = self.world()
+        w.config.update(slot_days=[4], slot_hours=[20])
+        w.ids = [w.add(1), w.add(2)]
+        for h in range(24 * 14):
+            w.cmd(at=t + dt.timedelta(hours=h))
+        self.one_each(w, [1, 2])
+        self.assertFalse(any("passed without" in x for x in w.sent))
+
     def test_clock_changes(self):
         """Every local day of a year has its slots at the set wall-clock hours, across both clock changes."""
         zones = {TZ, "Europe/London", "America/New_York"}

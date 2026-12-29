@@ -65,6 +65,12 @@ BREAKS = [
     ("index at the end allowed", "finch/gates.py", "if not streamable(video):", "if False:"),
     ("caption without the fiction line", "finch/gates.py", "w.casefold() not in t.casefold()", "False"),
     ("posts on any day", "finch/core.py", ' if day.weekday() in cfg["slot_days"] else ()', ""),
+    ("comment sent again after a lost answer", PUB, 'elif c["s"] == "sent":', "elif False:"),
+    ("comment intent not saved", PUB, '                    c["s"] = "sent"\n', ""),
+    ("comment without looking first", PUB, "                if there:\n", "                if False:\n"),
+    ("comment under an unseen reel", PUB, 'r.get("verified") is not True or', ""),
+    ("comment switch ignored", "finch/__main__.py", '.strip().lower() == "on"', '.strip().lower() != "off"'),
+    ("comment on old reels", PUB, "> COMMENT_FOR", "> COMMENT_FOR * 99"),
     ("30 fps allowed", "finch/gates.py", "m[\"fps\"] != FPS", "not 24 <= m[\"fps\"] <= 60"),
     ("error text printed", "finch/__main__.py", 'print("run_failed", os', 'print("run_failed", e, os'),
     ("repo key replaced", "push_secrets.py", '    if there:\n', "    if False:\n"),
@@ -90,8 +96,8 @@ def one(b):
             return name, "DOES NOT FIT"
         (d / file).write_text(text.replace(old, new), encoding="utf-8", newline="\n")
         # the slow tests with real video files only matter for the file gates
-        parts = [("test_parts.py", ["Media"])] if file == "finch/gates.py" else [
-            ("test_parts.py", ["Privacy", "Workflow"]), ("test_publisher.py", ["Lost", "Rules", "Items"]), ("test_publisher.py", [])]        # quick ones first
+        parts = [("test_parts.py", ["Words"]), ("test_parts.py", ["Media"])] if file == "finch/gates.py" else [
+            ("test_parts.py", ["Privacy", "Workflow"]), ("test_publisher.py", ["Comments", "Slots", "Lost", "Rules", "Items"]), ("test_publisher.py", [])]        # quick ones first
         for part, names in parts:
             only = [x for n in names for x in ("-k", n)]
             try:

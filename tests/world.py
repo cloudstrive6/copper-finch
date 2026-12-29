@@ -27,12 +27,13 @@ HOURS = json.loads(os.environ.get("QH_TEST_HOURS", "[1, 9, 17]"))
 REPO = "someone/some-repo"
 CONTROL = "https://www.facebook.com/reel/999/"
 CONFIG = {"label": "LABELWORD", "timezone": TZ, "slot_hours": HOURS, "slot_days": [0, 1, 2, 3, 4, 5, 6], "language": "fil", "yt_handle": "@HandleWord", "fb_page_name": "Pageword One",
-          "ig_username": "igword", "tiktok_name": "Tokword One", "fb_control_url": CONTROL, "meta_app_live": True, "banned_words": ["Famous Writer"], "required_words": ["calm"]}
+          "ig_username": "igword", "tiktok_name": "Tokword One", "fb_control_url": CONTROL, "meta_app_live": True, "banned_words": ["Famous Writer"], "required_words": ["calm"],
+          "fb_comments": ["COMMENTWORD one https://www.facebook.com/pageword", "COMMENTWORD two https://www.facebook.com/pageword"]}
 KEY = Fernet.generate_key().decode()
 SECRETS = {"YT_CLIENT_ID": "cidSECRET", "YT_CLIENT_SECRET": "csSECRET", "YT_REFRESH_TOKEN": "rtSECRET", "META_PAGE_ACCESS_TOKEN": "ptSECRET",
            "META_PAGE_ID": "777001", "META_IG_USER_ID": "777002", "POSTFORME_API_KEY": "pkSECRET"}
 TELEGRAM = {"TELEGRAM_BOT_TOKEN": "tgSECRET", "TELEGRAM_CHAT_ID": "777003"}
-PRIVATE = [*SECRETS.values(), *TELEGRAM.values(), KEY, "LABELWORD", "HandleWord", "Pageword", "igword", "Tokword", "TITLEWORD", "CAPWORD", "signedlink", TZ]
+PRIVATE = [*SECRETS.values(), *TELEGRAM.values(), KEY, "LABELWORD", "HandleWord", "Pageword", "igword", "Tokword", "TITLEWORD", "CAPWORD", "COMMENTWORD", "signedlink", TZ]
 GOOD = {"w": 1080, "h": 1920, "vcodec": "h264", "acodec": "aac", "fps": 60.0, "square": True, "rotated": False, "seconds": 30.0, "lufs": -14.1}
 # the page Facebook really gives a stranger for a reel it will not show (shortened): its scripts say "Unavailable" on every page
 SCRIPT = b'<html><head><style>.a{}</style><script>requireLazy({"enableLoadingUnavailableResources":true})</script></head><body>'
@@ -59,6 +60,7 @@ class World:
         self.slow_list = self.late = 0
         self.yt, self.sess, self.fb, self.ig, self.igm, self.tt, self.ttm = {}, {}, {}, {}, {}, {}, {}
         self.sent, self.log, self.fb_hidden, self.control_ok, self.bad = [], "", False, True, {}
+        self.said, self.talk = {}, ""
         self.enabled, self.config, self.telegram = "yes", dict(CONFIG), telegram
         self.on_call, self.trigger, self.platform, self.names = None, "workflow_dispatch", "all", []
         if init:
@@ -77,7 +79,7 @@ class World:
 
     def env(self):
         return {"GITHUB_REPOSITORY": REPO, "GH_TOKEN": "ghSECRET", "STATE_KEY": KEY, "CONFIG": json.dumps(self.config), "PUBLISH_ENABLED": self.enabled,
-                "GITHUB_EVENT_NAME": self.trigger, "PLATFORM": self.platform,
+                "GITHUB_EVENT_NAME": self.trigger, "PLATFORM": self.platform, "FB_COMMENT": self.talk,
                 **SECRETS, **(TELEGRAM if self.telegram else {})}
 
     def cmd(self, name="tick", at=None):
@@ -297,6 +299,19 @@ class World:
                 return self.j({"error": {"code": 100, "message": "x"}}, 400)
             v.update(text=d["description"], finish=v["finish"] + 1, label=d.get("is_ai_generated"))
             return self.j({"success": True})
+        if p == "777001/published_posts":
+            return self.j({"data": [{"id": f"777001_{k}", "permalink_url": f"https://www.facebook.com/reel/{k}/"} for k, v in self.fb.items() if v["published"]]})
+        if p.endswith("/comments"):
+            k = p.split("/")[0].split("_")[1]
+            if self.bad.get("fb_comment") == "read" and method == "GET" or self.bad.get("fb_comment") == "write" and method == "POST":
+                return self.j({"error": {"code": 10, "message": "ptSECRET"}}, 403)
+            if method == "GET":
+                return self.j({"data": [{"id": f"{k}_{i}", "from": {"id": who}, "message": t} for i, (who, t) in enumerate(self.said.get(k, []))]})
+            assert self.fb[k]["published"]
+            self.said.setdefault(k, []).append(("777001", d["message"]))
+            if self.bad.get("fb_comment") == "lost":
+                return self.j({"error": {"code": 1, "message": "x"}}, 500)
+            return self.j({"id": f"{k}_1"})
         if p.endswith("/thumbnails"):
             assert JPG in body
             self.fb[p.split("/")[0]]["cover"] = True

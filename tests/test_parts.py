@@ -12,7 +12,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from world import CONFIG, JPG, SECRETS
+from world import CONFIG, JPG, SECRETS, meta
 import push_secrets
 from finch import gates, net
 from finch.core import EVENTS, log
@@ -124,6 +124,15 @@ class Network(unittest.TestCase):
         s2.server_close()
         with self.assertRaises(net.NetError):
             net.http("GET", f"http://127.0.0.1:{port}/", timeout=5)
+
+
+class Words(unittest.TestCase):
+    def test_required_words_in_every_caption(self):
+        self.assertEqual(gates.text_problems(meta(1), [], ["CALM"]), [])
+        for p in gates.CAPTIONS:
+            m = meta(1)
+            m["captions"][p] = "a short story"
+            self.assertIn("words_missing", gates.text_problems(m, [], ["calm"]), p)
 
 
 class Privacy(unittest.TestCase):

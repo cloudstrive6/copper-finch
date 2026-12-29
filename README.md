@@ -21,6 +21,9 @@ GitHub Actions. Everything that says whose channel it is lives in the repo secre
 - **After posting.** Each post is looked up. A Facebook reel is also opened logged out next to a reel known to be public;
   if ours says it is unavailable, twice, while the other one plays, Facebook posting stops until `resume-facebook` is
   run. A page that says neither only gives an alert.
+- **Comment.** With the repo variable `FB_COMMENT` set to `on`, each new reel gets one comment from the Page, once a stranger was
+  seen to be able to watch it (within 24 hours). The wordings are `fb_comments` in `CONFIG`, used in turn. Never two on one
+  reel. The Page token needs `pages_manage_engagement` and `pages_read_user_content`. Pinning is by hand.
 - **Alerts** go to the Telegram bot in the secrets. They are kept in the record until
   sent, so a run that dies does not lose them. Without a bot, the run fails so that it is seen.
 
@@ -53,7 +56,7 @@ Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, `META_PAGE_ACCE
 `CONFIG` is one JSON object with exactly these fields: `label` (name used in alerts), `timezone`, `slot_hours`, `slot_days`, `language`,
 `yt_handle`, `fb_page_name`, `ig_username`, `tiktok_name`, `fb_control_url` (a reel known to be public),
 `meta_app_live` (set to `true` by hand once the Meta app is Live; there is no known API for it), `banned_words`, `required_words` (each must be in every caption, such as the word that
-says the story is made up).
+says the story is made up), `fb_comments` (a list, may be empty).
 
 On a PC, `private/config.json` holds `CONFIG` and `private/local.json` holds `{"repo": "...", "vault": "..."}`. The
 folder is never tracked. `python push_secrets.py --send` sends everything to the repo that `origin` points at, and never

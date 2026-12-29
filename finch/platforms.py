@@ -397,6 +397,24 @@ class Facebook(Meta):
             return "hidden"                         # hidden, control fine, still hidden
         return False
 
+    def comments(self, vid):
+        """The Page post that shows this reel, and our own comment on it if there is one."""
+        page = self.secret("META_PAGE_ID")
+        rows = self.get(f"{GRAPH}/{page}/published_posts", fields="id,permalink_url", limit=25).get("data", [])
+        pid = next((x["id"] for x in rows if f"/reel/{vid}" in (x.get("permalink_url") or "").rstrip("/") + "/"), None)
+        if not pid:
+            raise Unsure
+        ours = {norm(t) for t in self.cfg["fb_comments"]}
+        links = {u for t in self.cfg["fb_comments"] for u in re.findall(r"https://\S+", t)}
+        for c in self.get(f"{GRAPH}/{pid}/comments", fields="id,from,message", filter="stream", limit=100).get("data", []):
+            said = c.get("message") or ""           # a reply typed by the owner has neither our words nor the Page link
+            if norm(said) in ours or ((c.get("from") or {}).get("id") == page and any(u in said for u in links)):
+                return pid, True
+        return pid, False
+
+    def comment(self, pid, text):
+        return self.post_form(f"{GRAPH}/{pid}/comments", {"message": text})["id"]
+
     def cover(self, item, r):
         edge = "qhqhqhqhqhqhqhqhqhqhqhqh"
         body = (f'--{edge}\r\nContent-Disposition: form-data; name="is_preferred"\r\n\r\ntrue\r\n--{edge}\r\nContent-Disposition: '

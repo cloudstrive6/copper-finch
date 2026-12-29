@@ -24,6 +24,7 @@ FULL_DAYS, OPEN_DAYS, WORD_DAYS = 1, 7, 365      # how long an item keeps its fu
 ALIVE = dt.timedelta(days=30)           # GitHub stops schedules after 60 quiet days, so a quiet repo gets one save a month
 BUDGET = dt.timedelta(minutes=35)       # nothing new is started later than this into a run
 CHECKS = 3
+COMMENT_FOR = dt.timedelta(hours=24)    # an older reel gets no comment, so switching it on never touches old posts
 FINAL = ("posted", "failed", "unsure", "halted")
 
 WORDS = {
@@ -36,6 +37,7 @@ WORDS = {
     "app_live": "Facebook posting is off: CONFIG does not say that the Meta app is Live.",
     "label": "{p}: the AI label was refused, so \"{t}\" goes out without it. Please set it by hand.",
     "cover": "{p}: the cover of \"{t}\" could not be set.",
+    "comment": "Facebook: the automatic comment under \"{t}\" is {why}. It is not sent again, so there are never two. Please look.",
     "empty": "The queue is empty. This slot has nothing to post.",
     "low": "Films still waiting after this one: {n}.",
     "missed": "{n} slot(s) passed without a post.",
@@ -48,10 +50,11 @@ WORDS = {
 
 
 class Publisher:
-    def __init__(self, store, cfg, secrets, http, clock, enabled: bool, telegram: tuple[str, str] | None, trigger: str = ""):
+    def __init__(self, store, cfg, secrets, http, clock, enabled: bool, telegram: tuple[str, str] | None, trigger: str = "", comments: bool = False):
         self.store, self.cfg, self.http, self.clock, self.enabled, self.telegram = store, cfg, http, clock, enabled, telegram
         self.p = {n: c(http, secrets, cfg, clock) for n, c in ALL.items()}
         self.S: dict = {}
+        self.comments = comments and bool(cfg["fb_comments"])
         self.trigger, self.read_only, self.word = trigger, False, "state"
         self.logins: dict[str, bool] = {}
         self.t0 = clock.now()
@@ -149,6 +152,7 @@ class Publisher:
         if not self.cfg["meta_app_live"]:
             self.alert("app-live", "app_live")
         self.recheck()
+        self.comment_new()
         self.finish_open(q["items"])
         self.missed(now, slot)
         if is_open:
@@ -435,6 +439,58 @@ class Publisher:
                     else:
                         log("unverified", iid, name)
                         self.alert(f"unverified-{iid}-{name}", "unverified", p=name.title(), t=x["title"][:80])
+
+    def comment_new(self):
+        """One comment, as the Page, under each reel a stranger was seen to be able to watch. It never holds up a post.
+        Our comment is looked for first, the intent is saved before the request, and a lost answer is never sent again."""
+        if not self.comments:
+            return
+        for iid, x in self.S["items"].items():
+            r = x["p"]["facebook"]
+            c = r.get("comment") or {"s": "todo", "tries": 0, "looks": 0}
+            if r["state"] != "posted" or r.get("verified") is not True or c["s"] in ("done", "stopped") \
+                    or self.clock.now() - when(r["live_at"]) > COMMENT_FOR or not self.login("facebook"):
+                continue
+            r["comment"], sent = c, False
+
+            def stop(why):
+                c["s"] = "stopped"
+                log("comment_stopped", iid, "facebook")
+                self.alert("comment-" + iid, "comment", t=x["title"][:80], why=why)
+
+            try:
+                pid, there = self.p["facebook"].comments(r["vid"])
+                if there:
+                    c["s"] = "done"
+                    log("comment_found", iid, "facebook")
+                elif c["s"] == "sent":
+                    c["looks"] += 1
+                    log("comment_unknown", iid, "facebook")
+                    if c["looks"] >= 2:
+                        stop("not confirmed")
+                else:
+                    n = self.S["n"].get("comment", 0)
+                    c["s"] = "sent"
+                    self.S["n"]["comment"] = n + 1
+                    self.save()                     # the intent is on record before anything is sent
+                    sent = True
+                    self.p["facebook"].comment(pid, self.cfg["fb_comments"][n % len(self.cfg["fb_comments"])])
+                    c["s"] = "done"
+                    log("comment_posted", iid, "facebook")
+            except (Refused, LoginBad):
+                if sent or c["s"] == "todo":        # a plain no: nothing was written
+                    c["s"] = "todo"
+                    c["tries"] += 1
+                log("comment_refused", iid, "facebook")
+                if c["tries"] >= 3:
+                    stop("refused")
+            except (Unsure, NetError, KeyError, TypeError, ValueError, AttributeError):
+                log("comment_unknown", iid, "facebook")
+                if not sent:                        # the comments could not be read, so nothing is written blind
+                    c["blind"] = c.get("blind", 0) + 1
+                    if c["blind"] >= 6:
+                        stop("not possible, because the comments cannot be read")
+            self.save()
 
     def missed(self, now, slot):
         """Count slots whose three hours ran out with no item."""

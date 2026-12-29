@@ -45,6 +45,7 @@ item_unreadable release_is_public cover_set cover_not_set label_refused platform
 ready on_hold days_left posted_total failed_total unsure_total minutes_to_next_slot resumed control_visible
 control_not_visible telegram_ok telegram_missing telegram_bad state_ok too_long_running github_refused
 record_behind queue_not_empty repaired counted_as_used nothing_to_catch_up backup_timer_opened
+comment_posted comment_found comment_unknown comment_refused comment_stopped
 """.split())
 
 
@@ -56,7 +57,7 @@ def log(event: str, item: str = "", platform: str = "", n: int | None = None) ->
 
 # ---------------------------------------------------------------- settings
 CONFIG_KEYS = {"label": str, "timezone": str, "slot_hours": list, "slot_days": list, "language": str, "yt_handle": str, "fb_page_name": str, "ig_username": str,
-               "tiktok_name": str, "fb_control_url": str, "meta_app_live": bool, "banned_words": list, "required_words": list}
+               "tiktok_name": str, "fb_control_url": str, "meta_app_live": bool, "banned_words": list, "required_words": list, "fb_comments": list}
 
 
 def read_config(text: str) -> dict:
@@ -74,7 +75,7 @@ def read_config(text: str) -> dict:
         assert all((b - a) % 24 > 4 for a, b in zip(h, h[1:] + h[:1])) or len(h) == 1
         d = c["slot_days"]                  # 0 is Monday
         assert d and d == sorted(set(d)) and all(type(x) is int and 0 <= x <= 6 for x in d)
-        assert all(isinstance(w, str) and w.strip() for w in c["banned_words"] + c["required_words"])
+        assert all(isinstance(w, str) and w.strip() for w in c["banned_words"] + c["required_words"] + c["fb_comments"])
         return c
     except Exception:
         raise Stop("config_invalid") from None
