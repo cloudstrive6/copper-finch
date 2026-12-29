@@ -24,7 +24,7 @@ FULL_DAYS, OPEN_DAYS, WORD_DAYS = 1, 7, 365      # how long an item keeps its fu
 ALIVE = dt.timedelta(days=30)           # GitHub stops schedules after 60 quiet days, so a quiet repo gets one save a month
 BUDGET = dt.timedelta(minutes=35)       # nothing new is started later than this into a run
 CHECKS = 3
-COMMENT_FOR = dt.timedelta(hours=24)    # an older reel gets no comment, so switching it on never touches old posts
+COMMENT_FOR = dt.timedelta(hours=23)    # an older reel gets no comment, so switching it on never touches old posts
 FINAL = ("posted", "failed", "unsure", "halted")
 
 WORDS = {
@@ -152,7 +152,6 @@ class Publisher:
         if not self.cfg["meta_app_live"]:
             self.alert("app-live", "app_live")
         self.recheck()
-        self.comment_new()
         self.finish_open(q["items"])
         self.missed(now, slot)
         if is_open:
@@ -161,6 +160,7 @@ class Publisher:
             log("slot_already_used")
         else:
             log("not_due")
+        self.comment_new()                          # last, so a slow Facebook never holds up a post
         if self.S.get("fb_halt"):
             self.alert("fb-hidden", "hidden", t=self.S["fb_halt"])
         if now - when(self.S["alive"]) > ALIVE:
@@ -448,15 +448,28 @@ class Publisher:
         for iid, x in self.S["items"].items():
             r = x["p"]["facebook"]
             c = r.get("comment") or {"s": "todo", "tries": 0, "looks": 0}
-            if r["state"] != "posted" or r.get("verified") is not True or c["s"] in ("done", "stopped") \
-                    or self.clock.now() - when(r["live_at"]) > COMMENT_FOR or not self.login("facebook"):
+            if r["state"] != "posted" or r.get("verified") is not True or c["s"] in ("done", "stopped"):
                 continue
-            r["comment"], sent = c, False
+            late = self.clock.now() - when(r["live_at"]) > COMMENT_FOR
+            if late and "comment" not in r:
+                continue
+            sent = False
 
             def stop(why):
                 c["s"] = "stopped"
                 log("comment_stopped", iid, "facebook")
                 self.alert("comment-" + iid, "comment", t=x["title"][:80], why=why)
+
+            if late:                                # begun, but never settled
+                stop("not confirmed")
+                self.save()
+                continue
+            if self.clock.now() - self.t0 > BUDGET:
+                log("too_long_running")
+                break
+            if not self.login("facebook"):
+                continue
+            r["comment"] = c
 
             try:
                 pid, there = self.p["facebook"].comments(r["vid"])
@@ -478,6 +491,8 @@ class Publisher:
                     c["s"] = "done"
                     log("comment_posted", iid, "facebook")
             except (Refused, LoginBad):
+                if sent:
+                    self.S["n"]["comment"] -= 1     # these words were not used
                 if sent or c["s"] == "todo":        # a plain no: nothing was written
                     c["s"] = "todo"
                     c["tries"] += 1

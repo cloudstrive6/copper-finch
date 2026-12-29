@@ -67,6 +67,35 @@ class Comments(Base):
             w.cmd(at=SLOTS[0] + dt.timedelta(hours=hours))
             self.assertEqual(len(w.said), n, hours)
 
+    def test_refused_words_are_used_next(self):
+        w = self.world(12)
+        w.talk = "on"
+        w.bad["fb_comment"] = "write"
+        self.go(w, 1, 8)
+        w.bad.clear()
+        w.cmd(at=SLOTS[1])
+        for i in range(1, 6):
+            w.cmd(at=SLOTS[1] + i * 20 * MIN)
+        self.assertEqual([t.split()[1] for v in w.said.values() for _, t in v], ["one"])
+
+    def test_slow_facebook_does_not_hold_up_a_post(self):
+        w = self.world(12)
+        w.talk = "on"
+        w.cmd(at=SLOTS[0])
+        seen = []
+        w.hook = lambda n, m, u: seen.append("comment" if "published_posts" in u else "post" if m == "POST" and "video_reels" in u else "") and None
+        w.cmd(at=SLOTS[1])                          # the comment on the first and the second film's post fall in one run
+        w.hook = None
+        self.assertLess(seen.index("post"), seen.index("comment"))
+
+    def test_begun_but_never_settled_is_told(self):
+        w = self.world(1)
+        w.talk = "on"
+        w.bad.update(instagram="login", fb_comment="read")
+        self.go(w, 1, 3)
+        w.cmd(at=SLOTS[0] + dt.timedelta(hours=26))
+        self.assertEqual(sum("automatic comment" in t for t in w.sent), 1)
+
     def test_no_wordings(self):
         w = self.world(12)
         w.talk, w.config["fb_comments"] = "on", []
