@@ -11,7 +11,7 @@ on:
         description: What to do
         type: choice
         default: tick
-        options: [tick, dry-run, check, status, init, repair, resume-facebook, catch-up]
+        options: [tick, preflight, dry-run, check, status, init, repair, resume-facebook, catch-up]
       platform:
         description: For catch-up only
         type: choice
@@ -48,6 +48,7 @@ jobs:
           PLATFORM: ${{ inputs.platform }}
           COMMAND: ${{ inputs.command || 'tick' }}
           DAILY_SLOTS: "yes"
+          PREFLIGHT: "yes"
           PUBLISH_ENABLED: ${{ vars.PUBLISH_ENABLED }}
           FB_COMMENT: ${{ vars.FB_COMMENT }}
           GH_TOKEN: ${{ github.token }}

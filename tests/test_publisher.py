@@ -145,6 +145,38 @@ class Comments(Base):
 
 
 class Slots(Base):
+    def test_preflight_plans_week_without_posting(self):
+        w = self.world(21)
+        w.add(22, approved=False)
+        for n in range(21):
+            self.assertEqual(w.cmd("preflight"),0)
+            data=Box(KEY).open(w.state)["reserve"]
+            self.assertEqual(len(data["plan"]),n+1)
+            self.assertEqual(data["deficit"],20-n)
+        self.assertEqual(sorted(data["plan"].values()),[iso(s) for s in SLOTS[:21]])
+        self.one_each(w,[])
+        with mock.patch.object(gates, "measure", side_effect=AssertionError("cached")):
+            self.assertEqual(w.cmd("preflight"),0)
+        self.assertNotIn("preflight_deferred", w.last)
+        self.assertEqual(w.cmd(at=SLOTS[0]),0)
+        self.one_each(w,[1])
+        self.assertEqual(w.cmd("preflight"),0)
+        self.assertNotIn(w.ids[0],Box(KEY).open(w.state)["reserve"]["plan"])
+
+    def test_preflight_cannot_publish_and_does_not_clear_holds(self):
+        w = self.world()
+        w.add(1, approved=False)
+        self.assertEqual(w.cmd("preflight"),0)
+        self.assertEqual(Box(KEY).open(w.state)["reserve"]["plan"],{})
+        self.one_each(w,[])
+
+    def test_preflight_rechecks_at_post(self):
+        w = self.world(1)
+        self.assertEqual(w.cmd("preflight"),0)
+        with mock.patch.object(gates,"measure",return_value=dict(GOOD,seconds=185)):
+            w.cmd(at=SLOTS[0])
+        self.one_each(w,[])
+
     def test_daily_workflow(self):
         from pathlib import Path
         self.assertIn('DAILY_SLOTS: "yes"', Path(".github/workflows/publish.yml").read_text())

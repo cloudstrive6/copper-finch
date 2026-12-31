@@ -133,6 +133,52 @@ class Publisher:
                 short_hash("f" + norm(c["facebook"]))]
 
     # ------------------------------------------------------------ the tick
+    prepare_queue = False
+
+    def preflight(self) -> int:
+        """Plan upcoming releases without login, upload, changing approval or claiming a slot."""
+        q = self.open()
+        self.preflight_queue(self.waiting(q["items"]))
+        self.save()
+        return 0
+
+    def preflight_queue(self, waiting):
+        # Validate at most one new full media file per run. Bind cached checks
+        # to immutable asset IDs. The normal posting path always checks again.
+        previous = self.S.get("reserve", {}).get("checked", {})
+        seen = {h for x in self.S["items"].values() for h in x["texts"]} | {h for x in self.S["done"].values() for h in x[1:]}
+        checked, plan = {}, {}
+        now = self.clock.now()
+        slot = current_slot(self.cfg, now)
+        if self.used(slot) or now-slot > LATE or iso(slot) <= self.S.get("repaired", ""):
+            slot = next_slot(self.cfg, now)
+        budget = 1
+        for q in waiting:
+            iid = q["id"]
+            if not q["ready"] or iid in known(self.S) or iid in checked or q["assets"]["item.enc"] == self.S["refused"].get(iid):
+                continue
+            row = previous.get(iid)
+            if not row or row["assets"] != q["assets"]:
+                if not budget:
+                    continue
+                budget -= 1
+                try:
+                    with tempfile.TemporaryDirectory() as folder:
+                        item, box = self.load(q, Path(folder))
+                        bad = self.problems(item, box)
+                        row = {"assets": q["assets"], "valid": not bad,
+                               "texts": self.texts(item.meta) if not bad else []}
+                except (NetError, Stop, KeyError, ValueError, OSError, TypeError):
+                    log("preflight_deferred")
+                    continue
+            checked[iid] = row
+            if row["valid"] and not seen.intersection(row["texts"]) and len(plan)<21:
+                seen.update(row["texts"])
+                plan[iid] = iso(slot)
+                slot = next_slot(self.cfg, slot)
+        self.S["reserve"] = {"checked": checked, "plan": plan, "deficit": 21-len(plan)}
+        log("preflight_done")
+
     def tick(self) -> int:
         q = self.open()
         waiting, now = self.waiting(q["items"]), self.clock.now()
@@ -165,6 +211,11 @@ class Publisher:
             self.alert("fb-hidden", "hidden", t=self.S["fb_halt"])
         if now - when(self.S["alive"]) > ALIVE:
             self.S["alive"] = iso(now)
+        if self.prepare_queue and self.clock.now()-self.t0 < dt.timedelta(minutes=10):
+            try:
+                self.preflight_queue(waiting)
+            except Exception:
+                log("preflight_deferred")
         return self.close()
 
     def close(self) -> int:

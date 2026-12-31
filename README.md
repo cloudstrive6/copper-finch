@@ -1,5 +1,7 @@
 # copper-finch
 
+The preflight command checks one new draft per run, plans up to 21 slots and stores the result in the encrypted record. The plan is advisory. Each live release is checked again. A preflight never claims a slot or changes approvals.
+
 Posts one finished vertical video per time slot to YouTube Shorts, Facebook Reels, Instagram Reels and TikTok, from
 GitHub Actions. Everything that says whose channel it is lives in the repo secrets.
 

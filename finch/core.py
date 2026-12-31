@@ -36,7 +36,7 @@ class Clock:
 
 # ---------------------------------------------------------------- log: fixed words only, because run logs are public
 EVENTS = frozenset("""
-switch_off_dry_run would_post would_reject not_due slot_already_used queue_empty nothing_approved claimed trying posted
+preflight_done preflight_deferred switch_off_dry_run would_post would_reject not_due slot_already_used queue_empty nothing_approved claimed trying posted
 failed_will_retry failed_final outcome_unknown outcome_still_unknown found_already_posted waiting_to_look_again
 outside_window halted verified not_verified_yet unverified hidden_from_public public_test_inconclusive item_rejected
 slot_missed low_stock login_ok login_bad login_unchecked wrong_account missing_secret alert_sent alert_not_sent
