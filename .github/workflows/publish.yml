@@ -47,6 +47,7 @@ jobs:
         env:
           PLATFORM: ${{ inputs.platform }}
           COMMAND: ${{ inputs.command || 'tick' }}
+          DAILY_SLOTS: "yes"
           PUBLISH_ENABLED: ${{ vars.PUBLISH_ENABLED }}
           FB_COMMENT: ${{ vars.FB_COMMENT }}
           GH_TOKEN: ${{ github.token }}

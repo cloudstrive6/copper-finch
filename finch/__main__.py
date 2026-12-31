@@ -23,6 +23,8 @@ def main(argv, env, http=None, clock=None) -> int:
     from .store import Store
     try:
         cfg = read_config(env.get("CONFIG", ""))
+        if env.get("DAILY_SLOTS") == "yes":
+            cfg.update(slot_hours=[8, 15, 20], slot_days=list(range(7)))
         store = Store(http, env["GITHUB_REPOSITORY"], env.get("GH_TOKEN", ""), Box(env.get("STATE_KEY", "")), clock)
         if cmd == "init":
             store.create()

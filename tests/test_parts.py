@@ -53,8 +53,10 @@ class Media(unittest.TestCase):
         self.assertAlmostEqual(m["lufs"], -14.0, delta=0.4)
         self.assertAlmostEqual(m["seconds"], 4, delta=0.1)
         self.assertEqual(gates.file_problems(good), [])
+        for length in (90, 179.99, 180, 180.01):
+            self.assertEqual(gates.file_problems(good, measured=dict(m, seconds=length)), ["length"] if length > 180 else [])
         cases = {"loudness": self.tuned("quiet", -20.0), "not_1080x1920": self.tuned("wide", -14.0, size="1920x1080"), "no_audio": self.make("mute", audio=False),
-                 "length": self.tuned("long", -14.0, seconds=90), "video_format": self.tuned("old", -14.0, vcodec="mpeg4"), "index_not_first": self.tuned("tail", -14.0, flags="0")}
+                 "length": self.tuned("long", -14.0, seconds=181), "video_format": self.tuned("old", -14.0, vcodec="mpeg4"), "index_not_first": self.tuned("tail", -14.0, flags="0")}
         for word, f in cases.items():
             self.assertEqual(gates.file_problems(f), [word])
         for rate in ("24", "30", "60000/1001"):                        # 60 fps, nothing else

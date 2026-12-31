@@ -13,7 +13,7 @@ GitHub Actions. Everything that says whose channel it is lives in the repo secre
   A release's name is `hold`, `ready` or `used`. It turns to `used` before anything is sent.
 - **Record.** `state.enc` is encrypted and saved before every step that cannot be undone. If two runs overlap, the second
   one's save is refused and it stops before posting. Finished videos shrink to a few hashes after a day, then to their id.
-- **Slots.** Local hours on chosen weekdays from `CONFIG` (0 is Monday), so clock changes are handled. A slot can be claimed up to 3 hours late, by one
+- **Slots.** The workflow sets DAILY_SLOTS=yes for 08:00, 15:00 and 20:00 every day in the configured time zone. Otherwise use local hours on chosen weekdays from `CONFIG` (0 is Monday), so clock changes are handled. A slot can be claimed up to 3 hours late, by one
   item, which then has 3 hours of its own to go out everywhere.
 - **No double posts.** The accounts are searched for the same words before every try, the first too, and an intent is
   saved. If the outcome is not known, the platform is asked. Each platform gets two tries per video, then stops and
@@ -65,7 +65,7 @@ replaces a `STATE_KEY` that is already there.
 ## Queue a video
 
 `python enqueue.py add video.mp4 meta.json --cover cover.jpg` (fields are described at the top of `enqueue.py`).
-The file must be under 90 seconds (Facebook Reels) and exactly 60 fps with its index first (ffmpeg `-movflags +faststart`). Hashtags are added to every caption but Facebook's. `python enqueue.py list` shows the queue.
+The file must be at most 180 seconds and exactly 60 fps with its index first (ffmpeg `-movflags +faststart`). Hashtags are added to every caption but Facebook's. `python enqueue.py list` shows the queue.
 
 The tall cover on the YouTube Shorts tab has no API and is set by hand in Studio.
 

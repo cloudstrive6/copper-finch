@@ -145,6 +145,20 @@ class Comments(Base):
 
 
 class Slots(Base):
+    def test_daily_workflow(self):
+        from pathlib import Path
+        self.assertIn('DAILY_SLOTS: "yes"', Path(".github/workflows/publish.yml").read_text())
+        w = self.world()
+        w.config.update(slot_days=[4], slot_hours=[20])
+        env = w.env
+        w.env = lambda: dict(env(), DAILY_SLOTS="yes")
+        w.ids = [w.add(i) for i in range(1, 5)]
+        for hour in [8, 15, 20]:
+            t = dt.datetime(2026, 6, 1, hour, tzinfo=ZoneInfo(TZ)).astimezone(dt.timezone.utc)
+            w.cmd(at=t)
+            w.cmd(at=t + dt.timedelta(minutes=20))
+        self.one_each(w, [1, 2, 3])
+
     def test_only_on_chosen_days(self):
         cfg = {**CONFIG, "slot_days": [4], "slot_hours": [20]}
         t = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)

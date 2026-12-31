@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-W, H, FPS, MAX_SECONDS, MIN_SECONDS, LUFS, LUFS_TOL = 1080, 1920, 60, 90.0, 3.0, -14.0, 1.5
+W, H, FPS, MAX_SECONDS, MIN_SECONDS, LUFS, LUFS_TOL = 1080, 1920, 60, 180.0, 3.0, -14.0, 1.5
 MAX_VIDEO, MAX_COVER, MAX_TAGS = 300_000_000, 2_000_000, 5
 CAPTIONS = ("youtube", "facebook", "instagram", "tiktok")
 KEYS = {"title", "captions", "hashtags", "approved", "ai_generated", "youtube_altered_content"}
@@ -114,7 +114,7 @@ def file_problems(video, cover=None, measured: dict | None = None) -> list[str]:
     bad = []
     if (m["w"], m["h"]) != (W, H) or not m["square"] or m["rotated"]:
         bad.append("not_1080x1920")
-    if not MIN_SECONDS <= m["seconds"] < MAX_SECONDS:
+    if not MIN_SECONDS <= m["seconds"] <= MAX_SECONDS:
         bad.append("length")
     if m["vcodec"] != "h264" or m["fps"] != FPS:      # the owner's rule: 60, nothing less
         bad.append("video_format")
